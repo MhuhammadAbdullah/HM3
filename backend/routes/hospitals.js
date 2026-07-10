@@ -1,7 +1,7 @@
 const router   = require("express").Router();
 const { protect, attachUser } = require("../middleware/auth");
 const { requireAdmin }        = require("../middleware/admin");
-const Hospital = require("../models/Hospital");
+const prisma = require("../lib/prisma");
 
 router.use(protect, attachUser);
 
@@ -16,27 +16,19 @@ function haversine(lat1, lon1, lat2, lon2) {
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
 }
 
-// Helper — convert Mongoose lean doc to plain object with id field
-function toPlain(doc) {
-  const obj = { ...doc };
-  obj.id  = doc._id.toString();
-  delete obj._id;
-  delete obj.__v;
-  return obj;
-}
-
 // ── GET /hospitals/meta — filter dropdown options ─────────────────────────
 router.get("/meta", async (req, res) => {
   try {
-    const [cities, types, specialties] = await Promise.all([
-      Hospital.distinct("city"),
-      Hospital.distinct("type"),
-      Hospital.distinct("specialties"),
+    const [cityRows, typeRows, specialtyRows] = await Promise.all([
+      prisma.hospital.findMany({ distinct: ["city"], select: { city: true } }),
+      prisma.hospital.findMany({ distinct: ["type"], select: { type: true } }),
+      prisma.hospital.findMany({ select: { specialties: true } }),
     ]);
+    const specialties = [...new Set(specialtyRows.flatMap(h => h.specialties))];
     res.json({
       success: true,
-      cities:      cities.sort(),
-      types:       types.sort(),
+      cities:      cityRows.map(c => c.city).sort(),
+      types:       typeRows.map(t => t.type).sort(),
       specialties: specialties.sort(),
     });
   } catch (err) {
@@ -49,17 +41,17 @@ router.get("/", async (req, res) => {
   const { city, type, search, specialty, page = 1, limit = 12, lat, lng, radius } = req.query;
 
   try {
-    const filter = {};
-    if (city)      filter.city = { $regex: `^${city.trim()}$`, $options: "i" };
-    if (type)      filter.type = { $regex: `^${type.trim()}$`, $options: "i" };
-    if (specialty) filter.specialties = { $elemMatch: { $regex: specialty.trim(), $options: "i" } };
+    const where = {};
+    if (city)      where.city = { equals: city.trim(), mode: "insensitive" };
+    if (type)      where.type = type.trim();
+    if (specialty) where.specialties = { has: specialty.trim() };
     if (search) {
       const q = search.trim();
-      filter.$or = [
-        { name:        { $regex: q, $options: "i" } },
-        { city:        { $regex: q, $options: "i" } },
-        { address:     { $regex: q, $options: "i" } },
-        { specialties: { $elemMatch: { $regex: q, $options: "i" } } },
+      where.OR = [
+        { name:    { contains: q, mode: "insensitive" } },
+        { city:    { contains: q, mode: "insensitive" } },
+        { address: { contains: q, mode: "insensitive" } },
+        { specialties: { hasSome: [q] } },
       ];
     }
 
@@ -72,9 +64,9 @@ router.get("/", async (req, res) => {
       const uLng    = parseFloat(lng);
       const maxDist = radius ? parseFloat(radius) : 10;
 
-      const all = await Hospital.find(filter).lean();
+      const all = await prisma.hospital.findMany({ where });
       const nearby = all
-        .map(h => ({ ...toPlain(h), distance: haversine(uLat, uLng, h.lat, h.lng) }))
+        .map(h => ({ ...h, distance: haversine(uLat, uLng, h.lat, h.lng) }))
         .filter(h => h.distance <= maxDist)
         .sort((a, b) => a.distance - b.distance);
 
@@ -83,14 +75,19 @@ router.get("/", async (req, res) => {
       return res.json({ success: true, hospitals: paged, total, page: pageN, pages: Math.ceil(total / limitN) });
     }
 
-    const [total, docs] = await Promise.all([
-      Hospital.countDocuments(filter),
-      Hospital.find(filter).sort({ featured: -1, city: 1, name: 1 }).skip((pageN - 1) * limitN).limit(limitN).lean(),
+    const [total, hospitals] = await Promise.all([
+      prisma.hospital.count({ where }),
+      prisma.hospital.findMany({
+        where,
+        orderBy: [{ featured: "desc" }, { city: "asc" }, { name: "asc" }],
+        skip: (pageN - 1) * limitN,
+        take: limitN,
+      }),
     ]);
 
     res.json({
       success: true,
-      hospitals: docs.map(toPlain),
+      hospitals,
       total,
       page: pageN,
       pages: Math.ceil(total / limitN),
@@ -103,9 +100,9 @@ router.get("/", async (req, res) => {
 // ── GET /hospitals/:id ────────────────────────────────────────────────────
 router.get("/:id", async (req, res) => {
   try {
-    const doc = await Hospital.findById(req.params.id).lean();
-    if (!doc) return res.status(404).json({ success: false, message: "Hospital not found" });
-    res.json({ success: true, hospital: toPlain(doc) });
+    const hospital = await prisma.hospital.findUnique({ where: { id: req.params.id } });
+    if (!hospital) return res.status(404).json({ success: false, message: "Hospital not found" });
+    res.json({ success: true, hospital });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -114,8 +111,9 @@ router.get("/:id", async (req, res) => {
 // ── POST /hospitals — admin only ──────────────────────────────────────────
 router.post("/", requireAdmin, async (req, res) => {
   try {
-    const doc = await Hospital.create(req.body);
-    res.status(201).json({ success: true, hospital: toPlain(doc.toObject()) });
+    const { id, createdAt, updatedAt, ...data } = req.body;
+    const hospital = await prisma.hospital.create({ data });
+    res.status(201).json({ success: true, hospital });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -124,14 +122,11 @@ router.post("/", requireAdmin, async (req, res) => {
 // ── PUT /hospitals/:id — admin only ──────────────────────────────────────
 router.put("/:id", requireAdmin, async (req, res) => {
   try {
-    const doc = await Hospital.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    ).lean();
-    if (!doc) return res.status(404).json({ success: false, message: "Hospital not found" });
-    res.json({ success: true, hospital: toPlain(doc) });
+    const { id, createdAt, updatedAt, ...data } = req.body;
+    const hospital = await prisma.hospital.update({ where: { id: req.params.id }, data });
+    res.json({ success: true, hospital });
   } catch (err) {
+    if (err.code === "P2025") return res.status(404).json({ success: false, message: "Hospital not found" });
     res.status(400).json({ success: false, message: err.message });
   }
 });
@@ -139,10 +134,10 @@ router.put("/:id", requireAdmin, async (req, res) => {
 // ── DELETE /hospitals/:id — admin only ────────────────────────────────────
 router.delete("/:id", requireAdmin, async (req, res) => {
   try {
-    const doc = await Hospital.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ success: false, message: "Hospital not found" });
+    await prisma.hospital.delete({ where: { id: req.params.id } });
     res.json({ success: true, message: "Hospital deleted" });
   } catch (err) {
+    if (err.code === "P2025") return res.status(404).json({ success: false, message: "Hospital not found" });
     res.status(500).json({ success: false, message: err.message });
   }
 });

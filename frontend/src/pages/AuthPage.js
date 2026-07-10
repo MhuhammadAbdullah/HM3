@@ -1,8 +1,85 @@
 import React, { useState } from "react";
-import { SignIn, SignUp } from "@clerk/clerk-react";
+import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import { useAuthContext } from "../contexts/AuthContext";
+
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"/>
+      <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/>
+      <path fill="#FBBC05" d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z"/>
+      <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.962L3.964 7.294C4.672 5.167 6.656 3.58 9 3.58z"/>
+    </svg>
+  );
+}
 
 export default function AuthPage() {
   const [mode, setMode] = useState("sign-in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const { signIn, signUp, signInWithGoogle, resetPasswordForEmail } = useAuthContext();
+  const navigate = useNavigate();
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return toast.error("Email and password are required");
+
+    if (mode === "sign-up" && password !== confirmPassword) {
+      return toast.error("Passwords do not match");
+    }
+    if (mode === "sign-up" && password.length < 6) {
+      return toast.error("Password must be at least 6 characters");
+    }
+
+    setLoading(true);
+    try {
+      if (mode === "sign-in") {
+        const { error } = await signIn({ email: email.trim(), password });
+        if (error) throw error;
+        navigate("/dashboard");
+      } else {
+        const { data, error } = await signUp({ email: email.trim(), password });
+        if (error) throw error;
+        if (data.session) {
+          navigate("/dashboard");
+        } else {
+          toast.success("Account created! Check your email to confirm, then sign in.");
+          setMode("sign-in");
+        }
+      }
+    } catch (err) {
+      toast.error(err.message || "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    try {
+      const { error } = await signInWithGoogle();
+      if (error) throw error;
+      // On success the browser is redirected to Google — no further action here.
+    } catch (err) {
+      toast.error(err.message || "Google sign-in failed");
+      setGoogleLoading(false);
+    }
+  };
+
+  const forgotPassword = async () => {
+    if (!email.trim()) return toast.error("Enter your email first, then click Forgot password");
+    try {
+      const { error } = await resetPasswordForEmail(email.trim());
+      if (error) throw error;
+      toast.success("Password reset email sent — check your inbox.");
+    } catch (err) {
+      toast.error(err.message || "Could not send reset email");
+    }
+  };
 
   return (
     <div className="min-h-screen flex">
@@ -101,7 +178,7 @@ export default function AuthPage() {
         <div className="w-full max-w-[420px] mb-6">
           <div className="flex bg-gray-100 rounded-xl p-1">
             {["sign-in","sign-up"].map(m => (
-              <button key={m} onClick={() => setMode(m)}
+              <button key={m} type="button" onClick={() => setMode(m)}
                 className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${
                   mode === m ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
                 }`}>
@@ -111,55 +188,56 @@ export default function AuthPage() {
           </div>
         </div>
 
-        {/* Clerk components */}
-        <div className="w-full max-w-[420px] animate-scale-in">
-          {mode === "sign-in" ? (
-            <SignIn
-              appearance={{
-                elements: {
-                  rootBox: "w-full",
-                  card: "shadow-none border border-gray-100 rounded-2xl bg-white p-6 w-full",
-                  headerTitle: "hidden",
-                  headerSubtitle: "hidden",
-                  socialButtonsBlockButton: "auth-social-btn !border-gray-200",
-                  formButtonPrimary: "btn-primary w-full justify-center py-3 text-sm !rounded-xl",
-                  formFieldInput: "field",
-                  footerActionLink: "text-teal-600 font-semibold hover:text-teal-800",
-                  dividerLine: "bg-gray-100",
-                  dividerText: "text-gray-400 text-xs",
-                  identityPreviewEditButton: "text-teal-600",
-                  formFieldLabel: "text-sm font-medium text-gray-700",
-                },
-              }}
-              signUpUrl="/auth"
-              afterSignInUrl="/dashboard"
-            />
-          ) : (
-            <SignUp
-              appearance={{
-                elements: {
-                  rootBox: "w-full",
-                  card: "shadow-none border border-gray-100 rounded-2xl bg-white p-6 w-full",
-                  headerTitle: "hidden",
-                  headerSubtitle: "hidden",
-                  socialButtonsBlockButton: "auth-social-btn !border-gray-200",
-                  formButtonPrimary: "btn-primary w-full justify-center py-3 text-sm !rounded-xl",
-                  formFieldInput: "field",
-                  footerActionLink: "text-teal-600 font-semibold hover:text-teal-800",
-                  dividerLine: "bg-gray-100",
-                  dividerText: "text-gray-400 text-xs",
-                  formFieldLabel: "text-sm font-medium text-gray-700",
-                },
-              }}
-              signInUrl="/auth"
-              afterSignUpUrl="/dashboard"
-            />
+        {/* Custom auth form */}
+        <form onSubmit={submit} className="w-full max-w-[420px] animate-scale-in border border-gray-100 rounded-2xl bg-white p-6 space-y-4">
+          <button type="button" onClick={handleGoogleSignIn} disabled={googleLoading}
+            className="w-full flex items-center justify-center gap-3 border border-gray-200 rounded-xl py-3 text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 transition-all disabled:opacity-60">
+            {googleLoading
+              ? <div className="w-4 h-4 border-2 border-gray-300 border-t-gray-500 rounded-full animate-spin" />
+              : <GoogleIcon />}
+            Continue with Google
+          </button>
+
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-gray-100" />
+            <span className="text-xs text-gray-400">or continue with email</span>
+            <div className="flex-1 h-px bg-gray-100" />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+            <input type="email" className="field" value={email} onChange={e => setEmail(e.target.value)}
+              placeholder="you@example.com" autoComplete="email" required />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+            <input type="password" className="field" value={password} onChange={e => setPassword(e.target.value)}
+              placeholder="••••••••" autoComplete={mode === "sign-in" ? "current-password" : "new-password"} required />
+          </div>
+          {mode === "sign-up" && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Confirm Password</label>
+              <input type="password" className="field" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
+                placeholder="••••••••" autoComplete="new-password" required />
+            </div>
           )}
-        </div>
+
+          {mode === "sign-in" && (
+            <button type="button" onClick={forgotPassword} className="text-xs text-teal-600 font-semibold hover:text-teal-800">
+              Forgot password?
+            </button>
+          )}
+
+          <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3 text-sm !rounded-xl">
+            {loading
+              ? <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+              : mode === "sign-in" ? "Sign In" : "Create Account"}
+          </button>
+        </form>
 
         <p className="mt-6 text-center text-xs text-gray-400">
           <i className="ti ti-lock text-teal-400 mr-1"></i>
-          Secured by <span className="font-semibold text-gray-500">Clerk</span> · Your data is private and encrypted
+          Your data is private and encrypted
         </p>
       </div>
     </div>

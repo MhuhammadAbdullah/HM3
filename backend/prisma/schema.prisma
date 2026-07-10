@@ -1,0 +1,158 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum ReportStatus {
+  pending
+  normal
+  abnormal
+  critical
+}
+
+enum ReportFileType {
+  none
+  pdf
+  image
+}
+
+enum BloodSugarType {
+  fasting
+  random
+  post_meal
+}
+
+enum HospitalType {
+  Government
+  Private
+  Welfare
+  Military
+}
+
+// Mirrors auth.users (Supabase Auth) via matching id — app-managed profile data.
+model User {
+  id                String    @id @db.Uuid
+  email             String    @unique
+  profilePicture    String    @default("")
+  name              String    @default("")
+  country           String    @default("")
+  phoneCountryCode  String    @default("")
+  phoneNumber       String    @default("")
+  phone             String    @default("")
+  city              String    @default("")
+  gender            String    @default("")
+  bloodGroup        String    @default("")
+  dateOfBirth       DateTime?
+  isAdmin           Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  reports Report[]
+  vitals  Vital[]
+}
+
+model Report {
+  id                 String         @id @default(uuid()) @db.Uuid
+  publicId           String         @unique
+  userId             String         @db.Uuid
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title              String
+  type               String
+  date               DateTime
+  labName            String?
+  doctorName         String?
+  description        String?
+  findings           String?
+  notes              String?
+  status             ReportStatus   @default(pending)
+  fileUrl            String?
+  filePublicId       String?
+  fileType           ReportFileType @default(none)
+  tags               String[]       @default([])
+  isStarred          Boolean        @default(false)
+  aiAnalysis         Json?
+  suggestedHospitals Json?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([userId])
+}
+
+model Vital {
+  id                     String         @id @default(uuid()) @db.Uuid
+  publicId               String         @unique
+  userId                 String         @db.Uuid
+  user                   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date                   DateTime
+  bloodPressureSystolic  Float?
+  bloodPressureDiastolic Float?
+  heartRate              Float?
+  bloodSugar             Float?
+  bloodSugarType         BloodSugarType @default(random)
+  weight                 Float?
+  height                 Float?
+  temperature            Float?
+  oxygenSaturation       Float?
+  notes                  String?
+  aiAnalysis             Json?
+  suggestedHospitals     Json?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  @@index([userId])
+}
+
+model Hospital {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  city        String
+  address     String
+  phone       String       @default("")
+  type        HospitalType
+  emergency   Boolean      @default(false)
+  featured    Boolean      @default(false)
+  specialties String[]     @default([])
+  rating      Float?
+  lat         Float?
+  lng         Float?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([city])
+  @@index([featured])
+}
+
+model Emergency {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  number    String
+  desc      String   @default("")
+  icon      String   @default("bx bxs-first-aid")
+  color     String   @default("#185FA5")
+  category  String   @default("")
+  province  String   @default("")
+  city      String   @default("")
+  featured  Boolean  @default(false)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([featured])
+  @@index([category])
+  @@index([province])
+}
+
+model SiteSettings {
+  id           String   @id @default(uuid()) @db.Uuid
+  page         String   @unique
+  heroTitle    String   @default("")
+  heroSubtitle String   @default("")
+  buttonText   String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

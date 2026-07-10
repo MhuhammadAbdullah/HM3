@@ -1,7 +1,6 @@
 const router   = require("express").Router();
 const { protect, attachUser } = require("../middleware/auth");
-const Hospital  = require("../models/Hospital");
-const Emergency = require("../models/Emergency");
+const prisma = require("../lib/prisma");
 
 router.use(protect, attachUser);
 
@@ -13,10 +12,10 @@ router.get("/stats", async (req, res) => {
       totalEmergencyServices,
       cities,
     ] = await Promise.all([
-      Hospital.countDocuments({}),
-      Hospital.countDocuments({ featured: true }),
-      Emergency.countDocuments({}),
-      Hospital.distinct("city"),
+      prisma.hospital.count(),
+      prisma.hospital.count({ where: { featured: true } }),
+      prisma.emergency.count(),
+      prisma.hospital.findMany({ distinct: ["city"], select: { city: true } }),
     ]);
 
     res.json({

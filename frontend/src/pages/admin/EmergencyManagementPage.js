@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useUser } from "@clerk/clerk-react";
+import { useAuthContext } from "../../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import api from "../../lib/api";
 import toast from "react-hot-toast";
@@ -45,11 +45,6 @@ const BLANK = {
   featured: false, order: 0,
 };
 
-function isAdminUser(user) {
-  const envIds = (process.env.REACT_APP_ADMIN_USER_IDS || "")
-    .split(",").map(s => s.trim()).filter(Boolean);
-  return envIds.includes(user?.id || "");
-}
 
 // ── Color Picker ───────────────────────────────────────────────────────────
 function ColorPicker({ value, onChange }) {
@@ -335,7 +330,7 @@ function ServiceForm({ initial, onSave, onClose, saving }) {
 
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function EmergencyManagementPage() {
-  const { user, isLoaded } = useUser();
+  const { isAdmin, profileLoaded } = useAuthContext();
 
   const [services, setServices]   = useState([]);
   const [total, setTotal]         = useState(0);
@@ -358,8 +353,6 @@ export default function EmergencyManagementPage() {
   const [saving, setSaving]             = useState(false);
 
   const debounce = useRef(null);
-  const isAdmin  = isLoaded && isAdminUser(user);
-
   const hasFilters = search || categoryFilter || provinceFilter || featuredFilter || sortOrder;
 
   // ── Fetch ──────────────────────────────────────────────────────────────
@@ -435,7 +428,7 @@ export default function EmergencyManagementPage() {
   };
 
   // ── Guards ─────────────────────────────────────────────────────────────
-  if (!isLoaded) {
+  if (!profileLoaded) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="w-8 h-8 border-2 border-teal-100 border-t-teal-500 rounded-full animate-spin" />

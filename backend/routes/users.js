@@ -1,14 +1,13 @@
 const router = require("express").Router();
 const { protect, attachUser } = require("../middleware/auth");
-const UserProfile = require("../models/UserProfile");
+const prisma = require("../lib/prisma");
 
 router.use(protect, attachUser);
 
 router.get("/profile", async (req, res) => {
   try {
-    let p = await UserProfile.findOne({ clerkUserId: req.clerkUserId });
-    if (!p) p = await UserProfile.create({ clerkUserId: req.clerkUserId });
-    const profile = p.toObject();
+    const p = await prisma.user.findUnique({ where: { id: req.userId } });
+    const profile = { ...p };
     // Backfill: surface legacy phone field under phoneNumber if new field is empty
     if (!profile.phoneNumber && profile.phone) profile.phoneNumber = profile.phone;
     res.json({ success: true, profile });
@@ -35,15 +34,11 @@ router.put("/profile", async (req, res) => {
       city:             (city             || "").trim(),
       gender:           gender      || "",
       bloodGroup:       bloodGroup  || "",
-      dateOfBirth:      dateOfBirth || null,
+      dateOfBirth:      dateOfBirth ? new Date(dateOfBirth) : null,
     };
     if (profilePicture !== undefined) update.profilePicture = profilePicture;
 
-    const p = await UserProfile.findOneAndUpdate(
-      { clerkUserId: req.clerkUserId },
-      update,
-      { new: true, upsert: true, runValidators: true }
-    );
+    const p = await prisma.user.update({ where: { id: req.userId }, data: update });
     res.json({ success: true, profile: p });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

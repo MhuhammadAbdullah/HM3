@@ -1,22 +1,14 @@
 import axios from "axios";
+import { supabase } from "./supabaseClient";
 
 const api = axios.create({
-  baseURL: "http://localhost:5000/api",
-  withCredentials: true,
+  baseURL: process.env.REACT_APP_API_URL || "http://localhost:5000/api",
 });
 
-// Set by TokenSync as soon as Clerk auth loads — avoids the race where
-// window.__clerkToken isn't populated yet when the first requests fire.
-let _getToken = null;
-export const setGetToken = (fn) => { _getToken = fn; };
-
 api.interceptors.request.use(async (cfg) => {
-  try {
-    const token = _getToken ? await _getToken() : window.__clerkToken;
-    if (token) cfg.headers.Authorization = `Bearer ${token}`;
-  } catch {
-    if (window.__clerkToken) cfg.headers.Authorization = `Bearer ${window.__clerkToken}`;
-  }
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (token) cfg.headers.Authorization = `Bearer ${token}`;
   return cfg;
 });
 

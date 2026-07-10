@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useUser } from "@clerk/clerk-react";
+import { useAuthContext } from "../contexts/AuthContext";
 import api from "../lib/api";
 import { format } from "date-fns";
 import { getRT, STATUS_CONFIG } from "../lib/utils";
@@ -20,7 +20,8 @@ function StatCard({ icon, iconClass, label, value, sub, to, bgClass }) {
 }
 
 export default function DashboardPage() {
-  const { user } = useUser();
+  const { user, profile } = useAuthContext();
+  const firstName = profile?.name?.split(" ")[0] || user?.email?.split("@")[0] || "there";
   const navigate = useNavigate();
   const [reports, setReports]       = useState([]);
   const [reportTotal, setReportTotal] = useState(null);
@@ -55,7 +56,7 @@ export default function DashboardPage() {
         <div>
           <p className="text-teal-200 text-sm font-medium mb-1">{greeting} 👋</p>
           <h1 className="font-display font-black text-2xl lg:text-3xl tracking-tight leading-tight">
-            {user?.firstName}'s Health Dashboard
+            {firstName}'s Health Dashboard
           </h1>
           <p className="text-white/60 text-sm mt-1">{format(new Date(), "EEEE, MMMM d, yyyy")}</p>
         </div>

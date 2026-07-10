@@ -1,21 +1,21 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useUser } from "@clerk/clerk-react";
+import { useAuthContext } from "../contexts/AuthContext";
 import api from "../lib/api";
 import toast from "react-hot-toast";
 import { REPORT_TYPES } from "../lib/utils";
 
 export default function AddReportPage() {
   const navigate = useNavigate();
-  const { user } = useUser();
+  const { profile } = useAuthContext();
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({ title:"", type:"", date: new Date().toISOString().split("T")[0], labName:"", doctorName:"", description:"", findings:"", notes:"", status:"pending", tags:"", city: "" });
 
   useEffect(() => {
-    if (user?.unsafeMetadata?.city) {
-      setForm(p => ({ ...p, city: p.city || user.unsafeMetadata.city }));
+    if (profile?.city) {
+      setForm(p => ({ ...p, city: p.city || profile.city }));
     }
-  }, [user]);
+  }, [profile]);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);

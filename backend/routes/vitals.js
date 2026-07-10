@@ -1,7 +1,8 @@
 const router = require("express").Router();
 const { protect, attachUser } = require("../middleware/auth");
 const { analyzeVitals } = require("../middleware/aiService");
-const Vital = require("../models/Vital");
+const prisma = require("../lib/prisma");
+const { generatePublicId } = require("../utils/publicId");
 
 // ── Hospital suggestions by city + specialist ──────────────────────────────
 const SPECIALIST_HOSPITALS = {
@@ -56,9 +57,12 @@ async function runVitalsAI(vitalId, vitalData, city) {
     const payload   = buildVitalsPayload(vitalData);
     const aiResult  = await analyzeVitals({ vitals: payload });
     if (aiResult && !aiResult.error) {
-      await Vital.findByIdAndUpdate(vitalId, {
-        aiAnalysis:         { ...aiResult, analyzedAt: new Date() },
-        suggestedHospitals: suggestHospitals(city, aiResult),
+      await prisma.vital.update({
+        where: { id: vitalId },
+        data: {
+          aiAnalysis:         { ...aiResult, analyzedAt: new Date() },
+          suggestedHospitals: suggestHospitals(city, aiResult),
+        },
       });
       console.log("✅ BG AI vitals saved for", vitalId);
     }
@@ -70,18 +74,20 @@ async function runVitalsAI(vitalId, vitalData, city) {
 // ── Auth ───────────────────────────────────────────────────────────────────
 router.use(protect, attachUser);
 
-function resolveFilter(id, clerkUserId) {
-  const isMongoId = /^[a-f\d]{24}$/i.test(id);
-  if (isMongoId) {
-    return { $or: [{ publicId: id }, { _id: id }], clerkUserId };
-  }
-  return { publicId: id, clerkUserId };
+function resolveWhere(id, userId) {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  return isUuid ? { OR: [{ publicId: id }, { id }], userId } : { publicId: id, userId };
 }
+
+const NUMERIC_FIELDS = [
+  "bloodPressureSystolic", "bloodPressureDiastolic", "heartRate", "bloodSugar",
+  "weight", "height", "temperature", "oxygenSaturation",
+];
 
 // ── GET all vitals ─────────────────────────────────────────────────────────
 router.get("/", async (req, res) => {
   try {
-    const vitals = await Vital.find({ clerkUserId: req.clerkUserId }).sort({ date: -1 }).limit(500);
+    const vitals = await prisma.vital.findMany({ where: { userId: req.userId }, orderBy: { date: "desc" }, take: 500 });
     res.json({ success: true, vitals });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -91,7 +97,7 @@ router.get("/", async (req, res) => {
 // ── GET single vital ───────────────────────────────────────────────────────
 router.get("/:id", async (req, res) => {
   try {
-    const vital = await Vital.findOne(resolveFilter(req.params.id, req.clerkUserId));
+    const vital = await prisma.vital.findFirst({ where: resolveWhere(req.params.id, req.userId) });
     if (!vital) return res.status(404).json({ success: false, message: "Not found" });
     res.json({ success: true, vital });
   } catch (err) {
@@ -106,13 +112,21 @@ router.post("/", async (req, res) => {
 
     if (!vitalData.date) return res.status(400).json({ success: false, message: "date is required" });
 
-    const vital = await Vital.create({ ...vitalData, clerkUserId: req.clerkUserId });
+    const publicId = await generatePublicId(prisma.vital, "VTL");
+    const data = { userId: req.userId, publicId, date: new Date(vitalData.date) };
+    NUMERIC_FIELDS.forEach(k => {
+      if (vitalData[k] !== undefined && vitalData[k] !== "") data[k] = Number(vitalData[k]);
+    });
+    if (vitalData.bloodSugarType) data.bloodSugarType = vitalData.bloodSugarType;
+    if (vitalData.notes) data.notes = vitalData.notes;
+
+    const vital = await prisma.vital.create({ data });
 
     // Respond immediately — don't block on AI
     res.status(201).json({ success: true, vital, aiPending: true });
 
     // Fire-and-forget background AI job
-    runVitalsAI(vital._id, vitalData, city);
+    runVitalsAI(vital.id, vitalData, city);
   } catch (err) {
     console.error("POST Vitals Error:", err.message);
     res.status(500).json({ success: false, message: err.message });
@@ -122,14 +136,14 @@ router.post("/", async (req, res) => {
 // ── POST /:id/analyze — re-run AI for an existing vital (background) ──────
 router.post("/:id/analyze", async (req, res) => {
   try {
-    const vital = await Vital.findOne(resolveFilter(req.params.id, req.clerkUserId));
+    const vital = await prisma.vital.findFirst({ where: resolveWhere(req.params.id, req.userId) });
     if (!vital) return res.status(404).json({ success: false, message: "Not found" });
 
     // Respond immediately — AI runs in the background.
     // Client polls GET /:id until aiAnalysis.analyzedAt is newer than this response.
     res.json({ success: true, pending: true, message: "AI analysis started" });
 
-    runVitalsAI(vital._id, vital.toObject(), null);
+    runVitalsAI(vital.id, vital, null);
   } catch (err) {
     console.error("Re-analyze error:", err.message);
     res.status(500).json({ success: false, message: err.message });
@@ -139,7 +153,8 @@ router.post("/:id/analyze", async (req, res) => {
 // ── DELETE ─────────────────────────────────────────────────────────────────
 router.delete("/:id", async (req, res) => {
   try {
-    await Vital.findOneAndDelete(resolveFilter(req.params.id, req.clerkUserId));
+    const found = await prisma.vital.findFirst({ where: resolveWhere(req.params.id, req.userId) });
+    if (found) await prisma.vital.delete({ where: { id: found.id } });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

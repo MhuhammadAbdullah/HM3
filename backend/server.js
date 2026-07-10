@@ -1,11 +1,10 @@
 require("dotenv").config();
 const express = require("express");
-const mongoose = require("mongoose");
 const cors = require("cors");
-const { clerkMiddleware } = require("@clerk/express");
+const prisma = require("./lib/prisma");
 
 // ── Validate required env vars on startup ──────────────────────────────────
-const REQUIRED = ["MONGODB_URI", "CLERK_SECRET_KEY", "CLERK_PUBLISHABLE_KEY"];
+const REQUIRED = ["DATABASE_URL", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"];
 const missing = REQUIRED.filter(k => !process.env[k]);
 if (missing.length) {
   console.error("❌ Missing required env vars:", missing.join(", "));
@@ -21,12 +20,6 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "20mb" }));
-
-// Clerk middleware — needs both CLERK_SECRET_KEY and CLERK_PUBLISHABLE_KEY in env
-app.use(clerkMiddleware({
-  secretKey:       process.env.CLERK_SECRET_KEY,
-  publishableKey:  process.env.CLERK_PUBLISHABLE_KEY,
-}));
 
 // Routes
 app.use("/api/users",     require("./routes/users"));
@@ -49,10 +42,10 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ success: false, message: err.message || "Internal server error" });
 });
 
-// Connect MongoDB then start
-mongoose.connect(process.env.MONGODB_URI)
+// Connect Postgres (via Prisma) then start
+prisma.$connect()
   .then(() => {
-    console.log("✅ MongoDB connected");
+    console.log("✅ Postgres connected (Prisma)");
     const PORT = process.env.PORT || 5000;
     app.listen(PORT, () => {
       console.log(`🚀 HealthMate server running on http://localhost:${PORT}`);
@@ -60,6 +53,6 @@ mongoose.connect(process.env.MONGODB_URI)
     });
   })
   .catch(err => {
-    console.error("❌ MongoDB connection failed:", err.message);
+    console.error("❌ Postgres connection failed:", err.message);
     process.exit(1);
   });

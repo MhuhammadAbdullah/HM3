@@ -17,3 +17,9 @@ Thumbs.db
 
 # Uploads (local dev only — production uses Cloudinary)
 uploads/
+
+# Prisma engines / generated client
+/generated/
+
+# One-off migration output (contains user emails)
+scripts/clerk-to-supabase-mapping.json

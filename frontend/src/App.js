@@ -1,11 +1,11 @@
-import React, { useEffect, Suspense, lazy } from "react";
-import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
-import { useAuth } from "@clerk/clerk-react";
-import { setGetToken } from "./lib/api";
+import React, { Suspense, lazy } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
+import { useAuthContext } from "./contexts/AuthContext";
 import Layout from "./components/layout/Layout";
 
 // ── Lazy-loaded pages (split each page into its own chunk) ─────────────────
 const AuthPage             = lazy(() => import("./pages/AuthPage"));
+const ResetPasswordPage    = lazy(() => import("./pages/ResetPasswordPage"));
 const DashboardPage        = lazy(() => import("./pages/DashboardPage"));
 const ReportsPage          = lazy(() => import("./pages/ReportsPage"));
 const AddReportPage        = lazy(() => import("./pages/AddReportPage"));
@@ -22,28 +22,15 @@ const NotFoundPage         = lazy(() => import("./pages/NotFoundPage"));
 
 // ── Auth guards ────────────────────────────────────────────────────────────
 function PrivateRoute({ children }) {
-  const { isSignedIn, isLoaded } = useAuth();
+  const { isSignedIn, isLoaded } = useAuthContext();
   if (!isLoaded) return <FullLoader />;
   return isSignedIn ? children : <Navigate to="/auth" replace />;
 }
 
 function PublicRoute({ children }) {
-  const { isSignedIn, isLoaded } = useAuth();
+  const { isSignedIn, isLoaded } = useAuthContext();
   if (!isLoaded) return <FullLoader />;
   return !isSignedIn ? children : <Navigate to="/dashboard" replace />;
-}
-
-// ── Token sync ─────────────────────────────────────────────────────────────
-function TokenSync() {
-  const { getToken } = useAuth();
-  useEffect(() => {
-    setGetToken(getToken);
-    const sync = async () => { window.__clerkToken = await getToken(); };
-    sync();
-    const id = setInterval(sync, 55000);
-    return () => clearInterval(id);
-  }, [getToken]);
-  return null;
 }
 
 // ── Full-screen loader (shown while auth loads or lazy chunks load) ─────────
@@ -65,14 +52,13 @@ function FullLoader() {
 
 // ── App ────────────────────────────────────────────────────────────────────
 export default function App() {
-  const { isSignedIn } = useAuth();
   return (
     <>
-      {isSignedIn && <TokenSync />}
       <Suspense fallback={<FullLoader />}>
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/auth" element={<PublicRoute><AuthPage /></PublicRoute>} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
             <Route path="/dashboard"         element={<DashboardPage />} />

@@ -5,8 +5,7 @@
  */
 
 require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
-const mongoose = require("mongoose");
-const Hospital = require("../models/Hospital");
+const prisma = require("../lib/prisma");
 
 const HOSPITALS = [
   // ── KARACHI ──────────────────────────────────────────────────────────────
@@ -124,15 +123,12 @@ const HOSPITALS = [
 
 async function seed() {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
-    console.log("✅ Connected to MongoDB");
-
-    const before = await Hospital.countDocuments();
-    await Hospital.deleteMany({});
+    const before = await prisma.hospital.count();
+    await prisma.hospital.deleteMany({});
     console.log(`🗑  Cleared ${before} existing hospital records`);
 
-    const inserted = await Hospital.insertMany(HOSPITALS);
-    console.log(`✅ Seeded ${inserted.length} hospitals successfully`);
+    const { count } = await prisma.hospital.createMany({ data: HOSPITALS });
+    console.log(`✅ Seeded ${count} hospitals successfully`);
 
     const cities = [...new Set(HOSPITALS.map(h => h.city))].sort();
     console.log(`📍 Cities covered (${cities.length}): ${cities.join(", ")}`);
@@ -140,7 +136,7 @@ async function seed() {
     console.error("❌ Seed failed:", err.message);
     process.exit(1);
   } finally {
-    await mongoose.disconnect();
+    await prisma.$disconnect();
     console.log("🔌 Disconnected");
   }
 }

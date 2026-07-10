@@ -1,28 +1,25 @@
 const router    = require("express").Router();
 const { protect, attachUser } = require("../middleware/auth");
 const { requireAdmin }        = require("../middleware/admin");
-const Emergency = require("../models/Emergency");
+const prisma = require("../lib/prisma");
 
 router.use(protect, attachUser);
-
-function toPlain(doc) {
-  const obj = { ...doc };
-  obj.id = doc._id.toString();
-  delete obj._id;
-  delete obj.__v;
-  return obj;
-}
 
 // ── GET /emergency/meta — distinct filter values ──────────────────────────
 router.get("/meta", async (req, res) => {
   try {
-    const [categories, provinces, cities] = await Promise.all([
-      Emergency.distinct("category"),
-      Emergency.distinct("province"),
-      Emergency.distinct("city"),
+    const [categoryRows, provinceRows, cityRows] = await Promise.all([
+      prisma.emergency.findMany({ distinct: ["category"], select: { category: true } }),
+      prisma.emergency.findMany({ distinct: ["province"], select: { province: true } }),
+      prisma.emergency.findMany({ distinct: ["city"], select: { city: true } }),
     ]);
-    const clean = arr => arr.filter(Boolean).sort();
-    res.json({ success: true, categories: clean(categories), provinces: clean(provinces), cities: clean(cities) });
+    const clean = rows => [...new Set(rows.map(r => Object.values(r)[0]))].filter(Boolean).sort();
+    res.json({
+      success: true,
+      categories: clean(categoryRows),
+      provinces:  clean(provinceRows),
+      cities:     clean(cityRows),
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -36,19 +33,19 @@ router.get("/", async (req, res) => {
   } = req.query;
 
   try {
-    const filter = {};
+    const where = {};
 
-    if (category) filter.category = category.trim();
-    if (province) filter.province = province.trim();
-    if (city)     filter.city     = { $regex: city.trim(), $options: "i" };
-    if (featured === "true") filter.featured = true;
+    if (category) where.category = category.trim();
+    if (province) where.province = province.trim();
+    if (city)     where.city     = { contains: city.trim(), mode: "insensitive" };
+    if (featured === "true") where.featured = true;
 
     if (search) {
       const q = search.trim();
-      filter.$or = [
-        { name:   { $regex: q, $options: "i" } },
-        { number: { $regex: q, $options: "i" } },
-        { desc:   { $regex: q, $options: "i" } },
+      where.OR = [
+        { name:   { contains: q, mode: "insensitive" } },
+        { number: { contains: q, mode: "insensitive" } },
+        { desc:   { contains: q, mode: "insensitive" } },
       ];
     }
 
@@ -56,19 +53,19 @@ router.get("/", async (req, res) => {
     const limitN = Math.min(100, Math.max(1, parseInt(limit)));
 
     const sortMap = {
-      newest:  { createdAt: -1 },
-      oldest:  { createdAt:  1 },
+      newest: [{ createdAt: "desc" }],
+      oldest: [{ createdAt: "asc" }],
     };
-    const sortOrder = sortMap[sort] || { featured: -1, order: 1, createdAt: 1 };
+    const orderBy = sortMap[sort] || [{ featured: "desc" }, { order: "asc" }, { createdAt: "asc" }];
 
-    const [total, docs] = await Promise.all([
-      Emergency.countDocuments(filter),
-      Emergency.find(filter).sort(sortOrder).skip((pageN - 1) * limitN).limit(limitN).lean(),
+    const [total, emergencyNumbers] = await Promise.all([
+      prisma.emergency.count({ where }),
+      prisma.emergency.findMany({ where, orderBy, skip: (pageN - 1) * limitN, take: limitN }),
     ]);
 
     res.json({
       success: true,
-      emergencyNumbers: docs.map(toPlain),
+      emergencyNumbers,
       total,
       page:  pageN,
       pages: Math.ceil(total / limitN),
@@ -81,9 +78,9 @@ router.get("/", async (req, res) => {
 // ── GET /emergency/:id ─────────────────────────────────────────────────────
 router.get("/:id", async (req, res) => {
   try {
-    const doc = await Emergency.findById(req.params.id).lean();
-    if (!doc) return res.status(404).json({ success: false, message: "Not found" });
-    res.json({ success: true, service: toPlain(doc) });
+    const service = await prisma.emergency.findUnique({ where: { id: req.params.id } });
+    if (!service) return res.status(404).json({ success: false, message: "Not found" });
+    res.json({ success: true, service });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -92,8 +89,9 @@ router.get("/:id", async (req, res) => {
 // ── POST /emergency — admin only ───────────────────────────────────────────
 router.post("/", requireAdmin, async (req, res) => {
   try {
-    const doc = await Emergency.create(req.body);
-    res.status(201).json({ success: true, service: toPlain(doc.toObject()) });
+    const { id, createdAt, updatedAt, ...data } = req.body;
+    const service = await prisma.emergency.create({ data });
+    res.status(201).json({ success: true, service });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -102,12 +100,11 @@ router.post("/", requireAdmin, async (req, res) => {
 // ── PUT /emergency/:id — admin only ───────────────────────────────────────
 router.put("/:id", requireAdmin, async (req, res) => {
   try {
-    const doc = await Emergency.findByIdAndUpdate(
-      req.params.id, req.body, { new: true, runValidators: true }
-    ).lean();
-    if (!doc) return res.status(404).json({ success: false, message: "Not found" });
-    res.json({ success: true, service: toPlain(doc) });
+    const { id, createdAt, updatedAt, ...data } = req.body;
+    const service = await prisma.emergency.update({ where: { id: req.params.id }, data });
+    res.json({ success: true, service });
   } catch (err) {
+    if (err.code === "P2025") return res.status(404).json({ success: false, message: "Not found" });
     res.status(400).json({ success: false, message: err.message });
   }
 });
@@ -115,10 +112,10 @@ router.put("/:id", requireAdmin, async (req, res) => {
 // ── DELETE /emergency/:id — admin only ────────────────────────────────────
 router.delete("/:id", requireAdmin, async (req, res) => {
   try {
-    const doc = await Emergency.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ success: false, message: "Not found" });
+    await prisma.emergency.delete({ where: { id: req.params.id } });
     res.json({ success: true, message: "Deleted" });
   } catch (err) {
+    if (err.code === "P2025") return res.status(404).json({ success: false, message: "Not found" });
     res.status(500).json({ success: false, message: err.message });
   }
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useUser } from "@clerk/clerk-react";
+import { useAuthContext } from "../../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import api from "../../lib/api";
 import toast from "react-hot-toast";
@@ -29,11 +29,6 @@ const PAGES = [
   },
 ];
 
-function isAdminUser(user) {
-  const envIds = (process.env.REACT_APP_ADMIN_USER_IDS || "")
-    .split(",").map(s => s.trim()).filter(Boolean);
-  return envIds.includes(user?.id || "");
-}
 
 function HeroPreview({ page, form }) {
   const isHospital = page === "hospital";
@@ -199,10 +194,10 @@ function PageSettingsForm({ config }) {
 }
 
 export default function SettingsPage() {
-  const { user, isLoaded } = useUser();
+  const { isAdmin, profileLoaded } = useAuthContext();
   const [activeTab, setActiveTab] = useState("hospital");
 
-  if (!isLoaded) {
+  if (!profileLoaded) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="w-8 h-8 border-2 border-teal-100 border-t-teal-500 rounded-full animate-spin" />
@@ -210,7 +205,7 @@ export default function SettingsPage() {
     );
   }
 
-  if (!isAdminUser(user)) return <Navigate to="/404" replace />;
+  if (!isAdmin) return <Navigate to="/404" replace />;
 
   const activeConfig = PAGES.find(p => p.key === activeTab);
 

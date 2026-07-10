@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { useUser, useClerk } from "@clerk/clerk-react";
+import { useAuthContext } from "../contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { Country, City } from "country-state-city";
 import api from "../lib/api";
@@ -124,8 +124,7 @@ function ComboBox({ value, onChange, options, getKey, getLabel, getSubLabel, pla
 const BLANK = { profilePicture:"", name:"", country:"", phoneCountryCode:"", phoneNumber:"", city:"", gender:"", bloodGroup:"", dateOfBirth:"" };
 
 export default function ProfilePage() {
-  const { user }    = useUser();
-  const { signOut } = useClerk();
+  const { user, signOut, refreshProfile } = useAuthContext();
   const navigate    = useNavigate();
   const fileRef     = useRef(null);
 
@@ -159,7 +158,7 @@ export default function ProfilePage() {
         const p = r.data.profile || {};
         setForm({
           profilePicture:   p.profilePicture   || "",
-          name:             p.name             || user?.fullName || "",
+          name:             p.name             || "",
           country:          p.country          || "",
           phoneCountryCode: p.phoneCountryCode || "",
           phoneNumber:      p.phoneNumber      || p.phone || "",
@@ -172,7 +171,7 @@ export default function ProfilePage() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [user]);
+  }, []);
 
   const set = (k, v) => { setForm(f => ({ ...f, [k]: v })); setChanged(true); };
 
@@ -223,6 +222,7 @@ export default function ProfilePage() {
     setSaving(true);
     try {
       await api.put("/users/profile", form);
+      await refreshProfile();
       setChanged(false);
       toast.success("Profile saved!");
     } catch (err) {
@@ -236,7 +236,7 @@ export default function ProfilePage() {
     ? Math.floor((Date.now() - new Date(form.dateOfBirth)) / (365.25 * 86400000))
     : null;
 
-  const displaySrc = preview || user?.imageUrl;
+  const displaySrc = preview;
 
   return (
     <div className="max-w-2xl mx-auto space-y-5">
@@ -263,9 +263,9 @@ export default function ProfilePage() {
           {/* Info */}
           <div className="flex-1 min-w-0">
             <h1 className="font-display font-black text-xl lg:text-2xl tracking-tight truncate">
-              {form.name || user?.fullName || "Your Profile"}
+              {form.name || "Your Profile"}
             </h1>
-            <p className="text-white/65 text-sm truncate mt-0.5">{user?.primaryEmailAddress?.emailAddress}</p>
+            <p className="text-white/65 text-sm truncate mt-0.5">{user?.email}</p>
             <div className="flex gap-2 mt-2.5 flex-wrap">
               {form.bloodGroup && (
                 <span className="bg-white/20 text-white text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
@@ -298,24 +298,10 @@ export default function ProfilePage() {
         <p className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-3 flex items-center gap-1.5">
           <i className="ti ti-shield-check text-teal-500" /> Account Security
         </p>
-        <div className="grid grid-cols-2 gap-3 mb-3">
-          {[
-            { icon:"bx bxl-google",   label:"Google",   active: user?.externalAccounts?.some(a=>a.provider==="google"),   color:"text-red-500"  },
-            { icon:"bx bxl-facebook", label:"Facebook", active: user?.externalAccounts?.some(a=>a.provider==="facebook"), color:"text-blue-600" },
-          ].map(a => (
-            <div key={a.label} className={`flex items-center gap-2.5 p-3 rounded-xl border ${a.active ? "border-teal-200 bg-teal-50" : "border-gray-100 bg-gray-50"}`}>
-              <i className={`${a.icon} text-xl ${a.active ? a.color : "text-gray-300"}`} />
-              <div>
-                <div className="text-xs font-semibold text-gray-700">{a.label}</div>
-                <div className={`text-[10px] ${a.active ? "text-teal-600" : "text-gray-400"}`}>{a.active ? "Connected" : "Not linked"}</div>
-              </div>
-            </div>
-          ))}
-        </div>
         <div className="p-3 bg-blue-50 rounded-xl border border-blue-100 flex items-start gap-2">
           <i className="ti ti-lock text-blue-500 text-base flex-shrink-0 mt-0.5" />
           <p className="text-xs text-blue-700">
-            Email: <strong>{user?.primaryEmailAddress?.emailAddress}</strong> — managed by Clerk.
+            Email: <strong>{user?.email}</strong> — managed by Supabase Auth.
           </p>
         </div>
       </div>
@@ -539,7 +525,7 @@ export default function ProfilePage() {
         <h3 className="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
           <i className="ti ti-alert-circle text-red-400 text-base" /> Account Actions
         </h3>
-        <button onClick={() => { signOut(); navigate("/auth"); }}
+        <button onClick={async () => { await signOut(); navigate("/auth"); }}
           className="w-full py-2.5 text-sm font-bold border-2 border-red-200 text-red-600 rounded-xl hover:bg-red-50 transition-colors flex items-center justify-center gap-2">
           <i className="ti ti-logout text-base" /> Sign Out
         </button>

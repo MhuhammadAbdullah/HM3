@@ -1,16 +1,14 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { ClerkProvider } from "@clerk/clerk-react";
 import { Toaster } from "react-hot-toast";
+import { AuthProvider } from "./contexts/AuthContext";
 import App from "./App";
 import "./index.css";
 
-const CLERK_KEY = process.env.REACT_APP_CLERK_PUBLISHABLE_KEY;
-
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <ClerkProvider publishableKey={CLERK_KEY} afterSignOutUrl="/auth">
+    <AuthProvider>
       <BrowserRouter>
         <App />
         <Toaster position="top-right" toastOptions={{
@@ -19,6 +17,6 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           success: { iconTheme: { primary:"#1D9E75", secondary:"#fff" } },
         }}/>
       </BrowserRouter>
-    </ClerkProvider>
+    </AuthProvider>
   </React.StrictMode>
 );

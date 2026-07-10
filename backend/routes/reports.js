@@ -2,7 +2,8 @@ const router = require("express").Router();
 const { protect, attachUser } = require("../middleware/auth");
 const { upload, cloudinary } = require("../middleware/upload");
 const { analyzeReport } = require("../middleware/aiService");
-const Report = require("../models/Report");
+const prisma = require("../lib/prisma");
+const { generatePublicId } = require("../utils/publicId");
 
 // Pakistan hospitals by city for suggestions
 const HOSPITALS_BY_CITY = {
@@ -37,37 +38,34 @@ function getHospitals(city, urgency) {
 
 router.use(protect, attachUser);
 
-// Accept both publicId (e.g. "RPT-8KX29M4Q") and legacy MongoDB _id.
-// After migration runs all records will have publicId; until then _id fallback
-// ensures existing records remain accessible.
-function resolveFilter(id, clerkUserId) {
-  const isMongoId = /^[a-f\d]{24}$/i.test(id);
-  if (isMongoId) {
-    return { $or: [{ publicId: id }, { _id: id }], clerkUserId };
-  }
-  return { publicId: id, clerkUserId };
+// Accept both publicId (e.g. "RPT-8KX29M4Q") and the raw Prisma uuid.
+function resolveWhere(id, userId) {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  return isUuid ? { OR: [{ publicId: id }, { id }], userId } : { publicId: id, userId };
 }
 
 router.get("/", async (req, res) => {
   try {
     const { type, status, search, page = 1, limit = 20 } = req.query;
-    const q = { clerkUserId: req.clerkUserId };
-    if (type) q.type = type;
-    if (status) q.status = status;
-    if (search) q.$or = [
-      { title: { $regex: search, $options: "i" } },
-      { labName: { $regex: search, $options: "i" } },
-      { doctorName: { $regex: search, $options: "i" } },
+    const where = { userId: req.userId };
+    if (type) where.type = type;
+    if (status) where.status = status;
+    if (search) where.OR = [
+      { title: { contains: search, mode: "insensitive" } },
+      { labName: { contains: search, mode: "insensitive" } },
+      { doctorName: { contains: search, mode: "insensitive" } },
     ];
-    const total = await Report.countDocuments(q);
-    const reports = await Report.find(q).sort("-date").limit(+limit).skip((+page - 1) * +limit);
+    const [total, reports] = await Promise.all([
+      prisma.report.count({ where }),
+      prisma.report.findMany({ where, orderBy: { date: "desc" }, take: +limit, skip: (+page - 1) * +limit }),
+    ]);
     res.json({ success: true, total, reports });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
 router.get("/:id", async (req, res) => {
   try {
-    const report = await Report.findOne(resolveFilter(req.params.id, req.clerkUserId));
+    const report = await prisma.report.findFirst({ where: resolveWhere(req.params.id, req.userId) });
     if (!report) return res.status(404).json({ success: false, message: "Not found" });
     res.json({ success: true, report });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
@@ -95,14 +93,19 @@ router.post("/", upload.single("file"), async (req, res) => {
       }
     } catch (e) { console.error("AI step failed:", e.message); }
 
-    const report = await Report.create({
-      clerkUserId: req.clerkUserId,
-      title, type, date, labName, doctorName, description, findings, notes,
-      status: status || "pending",
-      tags: tags ? tags.split(",").map(t => t.trim()).filter(Boolean) : [],
-      fileUrl, filePublicId, fileType,
-      aiAnalysis,
-      suggestedHospitals,
+    const publicId = await generatePublicId(prisma.report, "RPT");
+
+    const report = await prisma.report.create({
+      data: {
+        userId: req.userId,
+        publicId,
+        title, type, date: new Date(date), labName, doctorName, description, findings, notes,
+        status: status || "pending",
+        tags: tags ? tags.split(",").map(t => t.trim()).filter(Boolean) : [],
+        fileUrl, filePublicId, fileType,
+        aiAnalysis,
+        suggestedHospitals,
+      },
     });
 
     res.status(201).json({ success: true, report });
@@ -111,26 +114,16 @@ router.post("/", upload.single("file"), async (req, res) => {
 
 router.put("/:id", async (req, res) => {
   try {
-    const report = await Report.findOneAndUpdate(
-      resolveFilter(req.params.id, req.clerkUserId),
-      req.body, { new: true }
-    );
-    if (!report) return res.status(404).json({ success: false, message: "Not found" });
+    const found = await prisma.report.findFirst({ where: resolveWhere(req.params.id, req.userId) });
+    if (!found) return res.status(404).json({ success: false, message: "Not found" });
+
+    const { id, userId, publicId, createdAt, updatedAt, ...data } = req.body;
+    if (data.date) data.date = new Date(data.date);
+
+    const report = await prisma.report.update({ where: { id: found.id }, data });
     res.json({ success: true, report });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
-
-// router.delete("/:id", async (req, res) => {
-//   try {
-//     const report = await Report.findOne({ _id: req.params.id, clerkUserId: req.clerkUserId });
-//     if (!report) return res.status(404).json({ success: false, message: "Not found" });
-//     if (report.filePublicId) await cloudinary.uploader.destroy(report.filePublicId, { resource_type: "auto" });
-//     await report.deleteOne();
-//     res.json({ success: true });
-//   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
-// });
-
-
 
 router.delete("/:id", async (req, res) => {
   try {
@@ -143,14 +136,16 @@ router.delete("/:id", async (req, res) => {
       });
     }
 
-    const report = await Report.findOneAndDelete(resolveFilter(id, req.clerkUserId));
+    const found = await prisma.report.findFirst({ where: resolveWhere(id, req.userId) });
 
-    if (!report) {
+    if (!found) {
       return res.status(404).json({
         success: false,
         message: "Report not found or unauthorized"
       });
     }
+
+    await prisma.report.delete({ where: { id: found.id } });
 
     res.json({ success: true });
   } catch (err) {
@@ -164,10 +159,9 @@ router.delete("/:id", async (req, res) => {
 
 router.patch("/:id/star", async (req, res) => {
   try {
-    const report = await Report.findOne(resolveFilter(req.params.id, req.clerkUserId));
-    if (!report) return res.status(404).json({ success: false, message: "Not found" });
-    report.isStarred = !report.isStarred;
-    await report.save();
+    const found = await prisma.report.findFirst({ where: resolveWhere(req.params.id, req.userId) });
+    if (!found) return res.status(404).json({ success: false, message: "Not found" });
+    const report = await prisma.report.update({ where: { id: found.id }, data: { isStarred: !found.isStarred } });
     res.json({ success: true, isStarred: report.isStarred });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
@@ -175,16 +169,16 @@ router.patch("/:id/star", async (req, res) => {
 // Re-run AI analysis
 router.post("/:id/analyze", async (req, res) => {
   try {
-    const report = await Report.findOne(resolveFilter(req.params.id, req.clerkUserId));
-    if (!report) return res.status(404).json({ success: false, message: "Not found" });
+    const found = await prisma.report.findFirst({ where: resolveWhere(req.params.id, req.userId) });
+    if (!found) return res.status(404).json({ success: false, message: "Not found" });
     const aiAnalysis = await analyzeReport({
-      imageUrl: report.fileUrl, fileType: report.fileType,
-      title: report.title, reportType: report.type, description: report.description,
+      imageUrl: found.fileUrl, fileType: found.fileType,
+      title: found.title, reportType: found.type, description: found.description,
     });
+    let report = found;
     if (aiAnalysis) {
       aiAnalysis.analyzedAt = new Date();
-      report.aiAnalysis = aiAnalysis;
-      await report.save();
+      report = await prisma.report.update({ where: { id: found.id }, data: { aiAnalysis } });
     }
     res.json({ success: true, aiAnalysis: report.aiAnalysis });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }

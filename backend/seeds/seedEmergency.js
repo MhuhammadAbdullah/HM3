@@ -4,8 +4,7 @@
  */
 
 require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
-const mongoose  = require("mongoose");
-const Emergency = require("../models/Emergency");
+const prisma = require("../lib/prisma");
 
 const SERVICES = [
   { order:1,  name:"Rescue / Police",      number:"15",              color:"#185FA5", icon:"bx bxs-badge-check",   desc:"Police emergency helpline"        },
@@ -22,20 +21,17 @@ const SERVICES = [
 
 async function seed() {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
-    console.log("✅ Connected to MongoDB");
-
-    const before = await Emergency.countDocuments();
-    await Emergency.deleteMany({});
+    const before = await prisma.emergency.count();
+    await prisma.emergency.deleteMany({});
     console.log(`🗑  Cleared ${before} existing records`);
 
-    const inserted = await Emergency.insertMany(SERVICES);
-    console.log(`✅ Seeded ${inserted.length} emergency services`);
+    const { count } = await prisma.emergency.createMany({ data: SERVICES });
+    console.log(`✅ Seeded ${count} emergency services`);
   } catch (err) {
     console.error("❌ Seed failed:", err.message);
     process.exit(1);
   } finally {
-    await mongoose.disconnect();
+    await prisma.$disconnect();
     console.log("🔌 Disconnected");
   }
 }

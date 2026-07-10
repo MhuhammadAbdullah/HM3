@@ -1,12 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
-import { useUser, useClerk } from "@clerk/clerk-react";
-
-function isAdminUser(user) {
-  const envIds = (process.env.REACT_APP_ADMIN_USER_IDS || "")
-    .split(",").map(s => s.trim()).filter(Boolean);
-  return envIds.includes(user?.id || "");
-}
+import { useAuthContext } from "../../contexts/AuthContext";
 
 const NAV = [
   { to:"/dashboard", icon:"ti ti-layout-dashboard", bIcon:"bx bxs-dashboard",   label:"Dashboard" },
@@ -17,8 +11,7 @@ const NAV = [
 ];
 
 export default function Layout() {
-  const { user }    = useUser();
-  const { signOut } = useClerk();
+  const { user, profile, isAdmin, signOut } = useAuthContext();
   const navigate    = useNavigate();
   const location    = useLocation();
 
@@ -27,8 +20,9 @@ export default function Layout() {
   });
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const isAdmin  = isAdminUser(user);
   const isActive = to => location.pathname === to || location.pathname.startsWith(to + "/");
+  const displayName = profile?.name || user?.email?.split("@")[0] || "User";
+  const avatarSrc = profile?.profilePicture || "";
 
   // Keep CSS variable synced so .main-content margin animates with sidebar
   useEffect(() => {
@@ -134,14 +128,20 @@ export default function Layout() {
         {/* User card — text+button fades out, avatar stays */}
         <div className="flex-shrink-0 border-t border-white/10 p-3">
           <div className="flex items-center bg-white/10 rounded-xl px-2 py-2.5 overflow-hidden">
-            <img src={user?.imageUrl} alt=""
-              className="w-9 h-9 rounded-full object-cover flex-shrink-0 border-2 border-white/30" />
+            {avatarSrc ? (
+              <img src={avatarSrc} alt=""
+                className="w-9 h-9 rounded-full object-cover flex-shrink-0 border-2 border-white/30" />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0 border-2 border-white/30">
+                <i className="ti ti-user text-white/70 text-sm" />
+              </div>
+            )}
             <div className={`transition-all duration-300 overflow-hidden whitespace-nowrap flex-1 min-w-0 ${collapsed ? "max-w-0 opacity-0 pl-0" : "max-w-[130px] opacity-100 pl-2"}`}>
-              <div className="text-white text-sm font-semibold truncate">{user?.fullName || "User"}</div>
-              <div className="text-white/50 text-xs truncate">{user?.primaryEmailAddress?.emailAddress}</div>
+              <div className="text-white text-sm font-semibold truncate">{displayName}</div>
+              <div className="text-white/50 text-xs truncate">{user?.email}</div>
             </div>
             <div className={`transition-all duration-300 overflow-hidden flex-shrink-0 ${collapsed ? "max-w-0 opacity-0" : "max-w-[36px] opacity-100 ml-1"}`}>
-              <button onClick={() => { signOut(); navigate("/auth"); }}
+              <button onClick={async () => { await signOut(); navigate("/auth"); }}
                 className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
                 title="Sign out">
                 <i className="ti ti-logout text-white/70 text-[16px]" />
@@ -182,9 +182,15 @@ export default function Layout() {
               <div className="relative">
                 <button onClick={() => setProfileOpen(o => !o)}
                   className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-xl hover:bg-gray-100 transition-all">
-                  <img src={user?.imageUrl} alt="" className="w-8 h-8 rounded-full object-cover" />
+                  {avatarSrc ? (
+                    <img src={avatarSrc} alt="" className="w-8 h-8 rounded-full object-cover" />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
+                      <i className="ti ti-user text-gray-400 text-sm" />
+                    </div>
+                  )}
                   <div className="hidden md:block text-left">
-                    <div className="text-sm font-semibold text-gray-800 leading-tight">{user?.fullName?.split(" ")[0]}</div>
+                    <div className="text-sm font-semibold text-gray-800 leading-tight">{displayName.split(" ")[0]}</div>
                   </div>
                   <i className={`ti ti-chevron-down text-gray-400 text-sm transition-transform duration-200 ${profileOpen ? "rotate-180" : ""}`} />
                 </button>
@@ -194,8 +200,8 @@ export default function Layout() {
                     <div className="fixed inset-0 z-40" onClick={() => setProfileOpen(false)} />
                     <div className="absolute right-0 top-full mt-2 w-52 card shadow-xl border border-gray-100 animate-scale-in z-50">
                       <div className="px-4 py-3 border-b border-gray-100">
-                        <div className="text-sm font-semibold text-gray-900">{user?.fullName}</div>
-                        <div className="text-xs text-gray-400 truncate">{user?.primaryEmailAddress?.emailAddress}</div>
+                        <div className="text-sm font-semibold text-gray-900">{displayName}</div>
+                        <div className="text-xs text-gray-400 truncate">{user?.email}</div>
                       </div>
                       <div className="py-1">
                         <button onClick={() => { navigate("/profile"); setProfileOpen(false); }}
@@ -220,7 +226,7 @@ export default function Layout() {
                           </>
                         )}
                         <div className="border-t border-gray-100 mt-1 pt-1">
-                          <button onClick={() => { signOut(); navigate("/auth"); setProfileOpen(false); }}
+                          <button onClick={async () => { await signOut(); navigate("/auth"); setProfileOpen(false); }}
                             className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-all">
                             <i className="ti ti-logout text-[16px]" /> Sign Out
                           </button>
