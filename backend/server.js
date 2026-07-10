@@ -9,7 +9,7 @@ const missing = REQUIRED.filter(k => !process.env[k]);
 if (missing.length) {
   console.error("❌ Missing required env vars:", missing.join(", "));
   console.error("   Copy backend/.env.example to backend/.env and fill in all values");
-  process.exit(1);
+  if (!process.env.VERCEL) process.exit(1);
 }
 
 const app = express();
@@ -42,17 +42,23 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ success: false, message: err.message || "Internal server error" });
 });
 
-// Connect Postgres (via Prisma) then start
-prisma.$connect()
-  .then(() => {
-    console.log("✅ Postgres connected (Prisma)");
-    const PORT = process.env.PORT || 5000;
-    app.listen(PORT, () => {
-      console.log(`🚀 HealthMate server running on http://localhost:${PORT}`);
-      console.log(`🤖 AI Provider: ${process.env.AI_PROVIDER || "gemini"}`);
+// Local dev: connect Postgres then start a persistent listener.
+// On Vercel, the platform invokes the exported `app` per-request instead (see api/index.js) —
+// no app.listen() there, and Prisma connects lazily on first query.
+if (!process.env.VERCEL) {
+  prisma.$connect()
+    .then(() => {
+      console.log("✅ Postgres connected (Prisma)");
+      const PORT = process.env.PORT || 5000;
+      app.listen(PORT, () => {
+        console.log(`🚀 HealthMate server running on http://localhost:${PORT}`);
+        console.log(`🤖 AI Provider: ${process.env.AI_PROVIDER || "gemini"}`);
+      });
+    })
+    .catch(err => {
+      console.error("❌ Postgres connection failed:", err.message);
+      process.exit(1);
     });
-  })
-  .catch(err => {
-    console.error("❌ Postgres connection failed:", err.message);
-    process.exit(1);
-  });
+}
+
+module.exports = app;
