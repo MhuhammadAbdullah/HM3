@@ -605,9 +605,9 @@ export default function HospitalPage() {
       {/* ── Sticky filter bar ────────────────────────────────────────────── */}
       <div className="sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-4 py-2">
-          <div className="bg-white border border-gray-100 shadow-sm rounded-xl px-8 py-4 flex flex-wrap items-center gap-1.5">
+          <div className="bg-white border border-gray-100 shadow-sm rounded-xl px-8 py-4 flex items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
           {/* City */}
-          <div className="relative">
+          <div className="relative flex-shrink-0">
             <i className="ti ti-building-bank absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none" />
             <select
               value={city}
@@ -620,7 +620,7 @@ export default function HospitalPage() {
           </div>
 
           {/* Type */}
-          <div className="relative">
+          <div className="relative flex-shrink-0">
             <i className="ti ti-category absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none" />
             <select
               value={type}
@@ -633,7 +633,7 @@ export default function HospitalPage() {
           </div>
 
           {/* Specialty */}
-          <div className="relative">
+          <div className="relative flex-shrink-0">
             <i className="ti ti-stethoscope absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none" />
             <select
               value={specialty}
@@ -648,36 +648,36 @@ export default function HospitalPage() {
           {hasFilters && (
             <button
               onClick={clearAll}
-              className="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-0.5 px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors"
+              className="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-0.5 px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors flex-shrink-0"
             >
               <i className="ti ti-x text-xs" />Clear
             </button>
           )}
 
-          <div className="flex-1" />
+          <div className="hidden sm:block flex-1" />
 
           {/* Active filter chips */}
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap">
             {city && (
-              <span className="badge badge-info text-[10px] py-0.5 px-2">
+              <span className="badge badge-info text-[10px] py-0.5 px-2 flex-shrink-0">
                 <i className="ti ti-map-pin text-[10px] mr-0.5" />{city}
                 <button onClick={() => changeFilter(setCity)("")} className="ml-1 hover:opacity-70 font-bold">×</button>
               </span>
             )}
             {type && (
-              <span className={`badge text-[10px] py-0.5 px-2 ${(TYPE_CFG[type]?.cls) || "badge-info"}`}>
+              <span className={`badge text-[10px] py-0.5 px-2 flex-shrink-0 ${(TYPE_CFG[type]?.cls) || "badge-info"}`}>
                 {type}
                 <button onClick={() => changeFilter(setType)("")} className="ml-1 hover:opacity-70 font-bold">×</button>
               </span>
             )}
             {specialty && (
-              <span className="badge badge-amber text-[10px] py-0.5 px-2">
+              <span className="badge badge-amber text-[10px] py-0.5 px-2 flex-shrink-0">
                 <i className="ti ti-stethoscope text-[10px] mr-0.5" />{specialty}
                 <button onClick={() => changeFilter(setSpecialty)("")} className="ml-1 hover:opacity-70 font-bold">×</button>
               </span>
             )}
             {nearbyMode && (
-              <span className="badge badge-ok text-[10px] py-0.5 px-2">
+              <span className="badge badge-ok text-[10px] py-0.5 px-2 flex-shrink-0">
                 <i className="ti ti-current-location text-[10px] mr-0.5" />Nearby
                 <button onClick={clearNearby} className="ml-1 hover:opacity-70 font-bold">×</button>
               </span>

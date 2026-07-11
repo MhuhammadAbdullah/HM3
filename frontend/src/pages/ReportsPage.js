@@ -317,18 +317,18 @@ export default function ReportsPage() {
 
 
       {/* Filter bar */}
-      <div className="card flex flex-wrap items-center gap-3 p-3 px-4">
-        <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+      <div className="card flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 p-3 px-4">
+        <div className="flex items-center gap-2 flex-1 min-w-0 sm:min-w-[180px]">
           <i className="ti ti-search text-gray-400 text-lg flex-shrink-0"></i>
           <input className="flex-1 outline-none text-sm text-gray-800 bg-transparent placeholder-gray-400"
             placeholder="Search reports..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <select className="field py-2 px-3 text-xs w-auto" value={typeF} onChange={e => setTypeF(e.target.value)}>
+        <div className="flex gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible -mx-1 px-1 pb-1 sm:pb-0">
+          <select className="field py-2 px-3 text-xs w-auto flex-shrink-0" value={typeF} onChange={e => setTypeF(e.target.value)}>
             <option value="">All Types</option>
             {REPORT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
-          <select className="field py-2 px-3 text-xs w-auto" value={statusF} onChange={e => setStatusF(e.target.value)}>
+          <select className="field py-2 px-3 text-xs w-auto flex-shrink-0" value={statusF} onChange={e => setStatusF(e.target.value)}>
             <option value="">All Status</option>
             {["normal", "abnormal", "critical", "pending"].map(s => (
               <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
