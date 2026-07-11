@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import api from "../lib/api";
 import toast from "react-hot-toast";
+import Select from "../components/ui/Select";
 
 const PAGE_SIZE = 12;
 const MAPS_KEY  = process.env.REACT_APP_GOOGLE_MAPS_API_KEY;
@@ -607,43 +608,37 @@ export default function HospitalPage() {
         <div className="max-w-6xl mx-auto px-4 py-2">
           <div className="bg-white border border-gray-100 shadow-sm rounded-xl px-8 py-4 flex items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
           {/* City */}
-          <div className="relative flex-shrink-0">
-            <i className="ti ti-building-bank absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none" />
-            <select
-              value={city}
-              onChange={e => changeFilter(setCity)(e.target.value)}
-              className="text-xs border border-gray-200 bg-gray-50 rounded-lg py-2 pl-7 pr-8 text-gray-700 focus:outline-none focus:border-teal-400 focus:bg-white transition-all min-w-[110px] appearance-none"
-            >
-              <option value="">All Cities</option>
-              {cities.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
+          <Select
+            size="xs"
+            icon={<i className="ti ti-building-bank text-xs" />}
+            value={city}
+            onChange={changeFilter(setCity)}
+            placeholder="All Cities"
+            className="min-w-[110px] flex-shrink-0"
+            options={[{ value: "", label: "All Cities" }, ...cities.map(c => ({ value: c, label: c }))]}
+          />
 
           {/* Type */}
-          <div className="relative flex-shrink-0">
-            <i className="ti ti-category absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none" />
-            <select
-              value={type}
-              onChange={e => changeFilter(setType)(e.target.value)}
-              className="text-xs border border-gray-200 bg-gray-50 rounded-lg py-2 pl-7 pr-8 text-gray-700 focus:outline-none focus:border-teal-400 focus:bg-white transition-all min-w-[110px] appearance-none"
-            >
-              <option value="">All Types</option>
-              {types.map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </div>
+          <Select
+            size="xs"
+            icon={<i className="ti ti-category text-xs" />}
+            value={type}
+            onChange={changeFilter(setType)}
+            placeholder="All Types"
+            className="min-w-[110px] flex-shrink-0"
+            options={[{ value: "", label: "All Types" }, ...types.map(t => ({ value: t, label: t }))]}
+          />
 
           {/* Specialty */}
-          <div className="relative flex-shrink-0">
-            <i className="ti ti-stethoscope absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none" />
-            <select
-              value={specialty}
-              onChange={e => changeFilter(setSpecialty)(e.target.value)}
-              className="text-xs border border-gray-200 bg-gray-50 rounded-lg py-2 pl-7 pr-8 text-gray-700 focus:outline-none focus:border-teal-400 focus:bg-white transition-all min-w-[130px] appearance-none"
-            >
-              <option value="">All Specialties</option>
-              {specialties.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
+          <Select
+            size="xs"
+            icon={<i className="ti ti-stethoscope text-xs" />}
+            value={specialty}
+            onChange={changeFilter(setSpecialty)}
+            placeholder="All Specialties"
+            className="min-w-[130px] flex-shrink-0"
+            options={[{ value: "", label: "All Specialties" }, ...specialties.map(s => ({ value: s, label: s }))]}
+          />
 
           {hasFilters && (
             <button

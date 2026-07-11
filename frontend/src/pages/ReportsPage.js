@@ -154,6 +154,7 @@ import api from "../lib/api";
 import toast from "react-hot-toast";
 import { format } from "date-fns";
 import { getRT, STATUS_CONFIG, REPORT_TYPES } from "../lib/utils";
+import Select from "../components/ui/Select";
 
 const PAGE_SIZE = 12;
 
@@ -324,16 +325,25 @@ export default function ReportsPage() {
             placeholder="Search reports..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
         <div className="flex gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible -mx-1 px-1 pb-1 sm:pb-0">
-          <select className="field py-2 px-3 text-xs w-auto flex-shrink-0" value={typeF} onChange={e => setTypeF(e.target.value)}>
-            <option value="">All Types</option>
-            {REPORT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
-          <select className="field py-2 px-3 text-xs w-auto flex-shrink-0" value={statusF} onChange={e => setStatusF(e.target.value)}>
-            <option value="">All Status</option>
-            {["normal", "abnormal", "critical", "pending"].map(s => (
-              <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
-            ))}
-          </select>
+          <Select
+            size="xs"
+            className="min-w-[120px] flex-shrink-0"
+            value={typeF}
+            onChange={setTypeF}
+            placeholder="All Types"
+            options={[{ value: "", label: "All Types" }, ...REPORT_TYPES]}
+          />
+          <Select
+            size="xs"
+            className="min-w-[120px] flex-shrink-0"
+            value={statusF}
+            onChange={setStatusF}
+            placeholder="All Status"
+            options={[
+              { value: "", label: "All Status" },
+              ...["normal", "abnormal", "critical", "pending"].map(s => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) })),
+            ]}
+          />
         </div>
       </div>
 

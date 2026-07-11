@@ -3,6 +3,7 @@ import { useAuthContext } from "../../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import api from "../../lib/api";
 import toast from "react-hot-toast";
+import Select from "../../components/ui/Select";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 const PAGE_SIZE = 12;
@@ -478,33 +479,31 @@ export default function EmergencyManagementPage() {
           </div>
 
           {/* Category */}
-          <select value={categoryFilter} onChange={e => setFilter(setCategoryFilter)(e.target.value)}
-            className="text-sm border border-gray-200 rounded-xl py-2 px-3 focus:outline-none focus:border-teal-400 bg-white min-w-[130px]">
-            <option value="">All Categories</option>
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <Select value={categoryFilter} onChange={setFilter(setCategoryFilter)}
+            placeholder="All Categories" className="min-w-[130px]"
+            options={[{ value: "", label: "All Categories" }, ...CATEGORIES.map(c => ({ value: c, label: c }))]} />
 
           {/* Province */}
-          <select value={provinceFilter} onChange={e => setFilter(setProvinceFilter)(e.target.value)}
-            className="text-sm border border-gray-200 rounded-xl py-2 px-3 focus:outline-none focus:border-teal-400 bg-white min-w-[120px]">
-            <option value="">All Provinces</option>
-            {PROVINCES.map(p => <option key={p} value={p}>{p}</option>)}
-          </select>
+          <Select value={provinceFilter} onChange={setFilter(setProvinceFilter)}
+            placeholder="All Provinces" className="min-w-[120px]"
+            options={[{ value: "", label: "All Provinces" }, ...PROVINCES.map(p => ({ value: p, label: p }))]} />
 
           {/* Featured */}
-          <select value={featuredFilter} onChange={e => setFilter(setFeaturedFilter)(e.target.value)}
-            className="text-sm border border-gray-200 rounded-xl py-2 px-3 focus:outline-none focus:border-teal-400 bg-white">
-            <option value="">All Services</option>
-            <option value="true">Featured Only</option>
-          </select>
+          <Select value={featuredFilter} onChange={setFilter(setFeaturedFilter)}
+            placeholder="All Services"
+            options={[
+              { value: "", label: "All Services" },
+              { value: "true", label: "Featured Only" },
+            ]} />
 
           {/* Sort */}
-          <select value={sortOrder} onChange={e => setFilter(setSortOrder)(e.target.value)}
-            className="text-sm border border-gray-200 rounded-xl py-2 px-3 focus:outline-none focus:border-teal-400 bg-white">
-            <option value="">Default Order</option>
-            <option value="newest">Newest First</option>
-            <option value="oldest">Oldest First</option>
-          </select>
+          <Select value={sortOrder} onChange={setFilter(setSortOrder)}
+            placeholder="Default Order"
+            options={[
+              { value: "", label: "Default Order" },
+              { value: "newest", label: "Newest First" },
+              { value: "oldest", label: "Oldest First" },
+            ]} />
 
           {hasFilters && (
             <button onClick={clearFilters}

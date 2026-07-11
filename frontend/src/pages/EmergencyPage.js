@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import api from "../lib/api";
+import Select from "../components/ui/Select";
 
 const PAGE_SIZE = 12;
 
@@ -162,21 +163,21 @@ export default function EmergencyPage() {
         {/* Dropdowns + featured + clear */}
         <div className="flex items-center gap-3">
           <div className="flex gap-2 items-center overflow-x-auto sm:flex-wrap sm:overflow-visible flex-1 min-w-0 -mx-1 px-1 pb-1 sm:pb-0">
-            <select
-              value={category} onChange={e => setFilter(setCategory)(e.target.value)}
-              className="text-sm border border-gray-200 bg-gray-50 rounded-lg py-2 pl-3 pr-8 focus:outline-none focus:border-red-400 transition-all min-w-[130px] appearance-none flex-shrink-0"
-            >
-              <option value="">All Categories</option>
-              {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+            <Select
+              accent="red"
+              value={category} onChange={setFilter(setCategory)}
+              placeholder="All Categories"
+              className="min-w-[130px] flex-shrink-0"
+              options={[{ value: "", label: "All Categories" }, ...CATEGORIES.map(c => ({ value: c, label: c }))]}
+            />
 
-            <select
-              value={province} onChange={e => setFilter(setProvince)(e.target.value)}
-              className="text-sm border border-gray-200 bg-gray-50 rounded-lg py-2 pl-3 pr-8 focus:outline-none focus:border-red-400 transition-all min-w-[120px] appearance-none flex-shrink-0"
-            >
-              <option value="">All Provinces</option>
-              {PROVINCES.map(p => <option key={p} value={p}>{p}</option>)}
-            </select>
+            <Select
+              accent="red"
+              value={province} onChange={setFilter(setProvince)}
+              placeholder="All Provinces"
+              className="min-w-[120px] flex-shrink-0"
+              options={[{ value: "", label: "All Provinces" }, ...PROVINCES.map(p => ({ value: p, label: p }))]}
+            />
 
             <button
               onClick={() => setFilter(setFeaturedOnly)(!featuredOnly)}

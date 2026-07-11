@@ -3,6 +3,7 @@ import { useAuthContext } from "../../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import api from "../../lib/api";
 import toast from "react-hot-toast";
+import Select from "../../components/ui/Select";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 const HOSPITAL_TYPES = ["Government", "Private", "Welfare", "Military"];
@@ -457,24 +458,22 @@ export default function HospitalManagementPage() {
         </div>
 
         {/* City filter */}
-        <select
+        <Select
           value={cityFilter}
-          onChange={e => { setCityFilter(e.target.value); setPage(1); }}
-          className="text-sm border border-gray-200 rounded-xl py-2 px-3 focus:outline-none focus:border-teal-400 bg-white min-w-[130px]"
-        >
-          <option value="">All Cities</option>
-          {cities.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+          onChange={v => { setCityFilter(v); setPage(1); }}
+          placeholder="All Cities"
+          className="min-w-[130px]"
+          options={[{ value: "", label: "All Cities" }, ...cities.map(c => ({ value: c, label: c }))]}
+        />
 
         {/* Type filter */}
-        <select
+        <Select
           value={typeFilter}
-          onChange={e => { setTypeFilter(e.target.value); setPage(1); }}
-          className="text-sm border border-gray-200 rounded-xl py-2 px-3 focus:outline-none focus:border-teal-400 bg-white min-w-[130px]"
-        >
-          <option value="">All Types</option>
-          {HOSPITAL_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
+          onChange={v => { setTypeFilter(v); setPage(1); }}
+          placeholder="All Types"
+          className="min-w-[130px]"
+          options={[{ value: "", label: "All Types" }, ...HOSPITAL_TYPES.map(t => ({ value: t, label: t }))]}
+        />
 
         {(cityFilter || typeFilter || search) && (
           <button
